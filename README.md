@@ -123,26 +123,28 @@ The library looks for files with these names, **from top to bottom**. If a file 
 | Order | File name | Loaded when… |
 |---|---|---|
 | 1 | `appsettings.json` | always (**must exist**) |
-| 2 | `common.json` | always |
-| 3 | `{account}.json` | an account is set |
-| 4 | `{region}.json` | a region is set |
-| 5 | `{account}.{region}.json` | account **and** region are set |
-| 6 | `{environment}.json` | an environment is set |
-| 7 | `{environment}.{account}.json` | environment **and** account are set |
-| 8 | `{environment}.{region}.json` | environment **and** region are set |
-| 9 | `{environment}.{account}.{region}.json` | all three are set |
-| 10 | your extra files ("override files") | if you list any |
+| 2 | `appsettings.common.json` | always |
+| 3 | `appsettings.{account}.json` | an account is set |
+| 4 | `appsettings.{region}.json` | a region is set |
+| 5 | `appsettings.{account}.{region}.json` | account **and** region are set |
+| 6 | `appsettings.{environment}.json` | an environment is set |
+| 7 | `appsettings.{environment}.{account}.json` | environment **and** account are set |
+| 8 | `appsettings.{environment}.{region}.json` | environment **and** region are set |
+| 9 | `appsettings.{environment}.{account}.{region}.json` | all three are set |
+| 10 | your extra files ("override files"), **by the exact name you give** | if you list any |
 | 11 | environment variables | always, unless you turn them off |
 
 Replace the `{…}` parts with real values. For environment `Production`, account `retail` and region `us-east-1`:
 
-- `{environment}.json` → `Production.json`
-- `{environment}.{region}.json` → `Production.us-east-1.json`
+- `appsettings.{environment}.json` → `appsettings.Production.json`
+- `appsettings.{environment}.{region}.json` → `appsettings.Production.us-east-1.json`
 
 **Tips:**
-- You don't need all these files. Most apps only use `appsettings.json` plus one file per environment (`Development.json`, `Production.json`).
+- You don't need all these files. Most apps only use `appsettings.json` plus one file per environment (`appsettings.Development.json`, `appsettings.Production.json`).
 - A file only needs the settings that are **different**. Everything else comes from the files loaded before it.
-- You can add `appsettings.` to the front of any name, so `appsettings.Production.json` works the same as `Production.json`. Don't create both. If you do, only the one *without* the prefix is used.
+- Name files in rows 2-9 with the `appsettings.` prefix, as in the table. The short name without it (`Production.json`) also works, for older projects, but if both exist only the `appsettings.` one is loaded. Pick one style; don't keep both.
+- Need a file with a different name, like `Production.us-east-1.json`? Add it as an extra file (row 10). Extra files are loaded by exactly the name you give, with no `appsettings.` added. See [Section 7](#7-code-examples-for-different-kinds-of-apps).
+- The environment name must match the file name exactly, including upper and lower case: environment `Development` → `appsettings.Development.json`.
 
 ---
 
@@ -153,9 +155,9 @@ Replace the `{…}` parts with real values. For environment `Production`, accoun
 ```
 Settings/
 ├── appsettings.json
-├── Development.json
-├── Production.json
-└── Production.us-east-1.json
+├── appsettings.Development.json
+├── appsettings.Production.json
+└── appsettings.Production.us-east-1.json
 ```
 
 **`appsettings.json`**, the base for everyone:
@@ -163,12 +165,12 @@ Settings/
 { "Api": { "BaseUrl": "https://localhost:5001", "TimeoutSeconds": 30 } }
 ```
 
-**`Production.json`**, which only changes the URL:
+**`appsettings.Production.json`**, which only changes the URL:
 ```json
 { "Api": { "BaseUrl": "https://api.example.com" } }
 ```
 
-**`Production.us-east-1.json`**, which only changes the timeout:
+**`appsettings.Production.us-east-1.json`**, which only changes the timeout:
 ```json
 { "Api": { "TimeoutSeconds": 10 } }
 ```
@@ -177,9 +179,9 @@ Settings/
 
 | Where it runs | `Api:BaseUrl` | `Api:TimeoutSeconds` | Files loaded |
 |---|---|---|---|
-| Development | `https://localhost:5001` | `30` | appsettings, Development |
-| Production, `us-west-2` | `https://api.example.com` | `30` | appsettings, Production |
-| Production, `us-east-1` | `https://api.example.com` | `10` | appsettings, Production, Production.us-east-1 |
+| Development | `https://localhost:5001` | `30` | `appsettings.json`, `appsettings.Development.json` |
+| Production, `us-west-2` | `https://api.example.com` | `30` | `appsettings.json`, `appsettings.Production.json` |
+| Production, `us-east-1` | `https://api.example.com` | `10` | `appsettings.json`, `appsettings.Production.json`, `appsettings.Production.us-east-1.json` |
 
 ---
 
@@ -268,8 +270,8 @@ configBuilder.AddApplicationSettings(
 // Only the files in rows 2-9 of the table: no appsettings.json, no extra files, no environment variables
 configBuilder.AddEnvironmentSettings(basePath: "Settings", account: "retail", region: "us-east-1", environment: "Production");
 
-// Only your own list of files, in order
-configBuilder.AddOverrideSettings(new[] { "feature-flags.json", "local.json" }, basePath: "Settings");
+// Only your own list of files, in order, by their exact names (no "appsettings." is added)
+configBuilder.AddOverrideSettings(new[] { "Production.us-east-1.json", "local.json" }, basePath: "Settings");
 ```
 
 ---
@@ -282,7 +284,7 @@ configBuilder.AddOverrideSettings(new[] { "feature-flags.json", "local.json" }, 
 | `Environment` | looked up automatically ([Section 6](#6-telling-the-library-the-environment-account-and-region)) | `Development`, `Production`, … With `builder.Environment`, the host's environment is used. |
 | `Account` | `Account` environment variable | AWS account name. |
 | `Region` | `Region` environment variable | AWS region. |
-| `OverrideFilePaths` | none | Extra files, loaded after everything else, in the order you add them. |
+| `OverrideFilePaths` | none | Extra files, loaded after everything else, in the order you add them, by their **exact** name. |
 | `ReloadOnChange` | `false` | If `true`, a changed file is re-read while the app is running, with no restart. |
 | `AddEnvironmentVariables` | `true` | Loads environment variables last. **Set it to `false` if you have a host.** |
 
@@ -293,9 +295,10 @@ configBuilder.AddOverrideSettings(new[] { "feature-flags.json", "local.json" }, 
 | Problem | Most likely cause | Fix |
 |---|---|---|
 | App crashes with **`FileNotFoundException`** mentioning `appsettings.json` | The file isn't in the build output | Do [Step 4](#step-4-make-sure-the-files-are-copied-when-you-build). Then check that `bin/Debug/<framework>/Settings/appsettings.json` exists. |
-| My `Production.json` values are **ignored** | The environment isn't set, or is spelled differently | Print `builder.Environment.EnvironmentName` and make sure it matches the file name exactly. |
+| My `Production.json` values are **ignored** | An `appsettings.Production.json` also exists, and it wins | Keep only one of the two files. |
+| My `appsettings.Production.json` values are **ignored** | The environment isn't set, or is spelled differently | Print `builder.Environment.EnvironmentName` and make sure it matches the file name exactly. |
 | The **wrong** environment's file is loaded | A stray `ENVIRONMENT` environment variable | Pass `builder.Environment`, as in [Step 5](#step-5-add-one-line-of-code). |
-| Works on Windows, **not on Linux or Docker** | File names are case-sensitive on Linux | `Production.json` ≠ `production.json`. Make the names match exactly. |
+| Works on Windows, **not on Linux or Docker** | File names are case-sensitive on Linux | `appsettings.Production.json` ≠ `appsettings.production.json`. Make the names match exactly. |
 | **`--Key=value` command-line args don't work** | Environment variables were added twice | Set `o.AddEnvironmentVariables = false` when you have a host. |
 | A file I **created while the app was running** isn't picked up | Files are found once, at startup | Restart the app. `ReloadOnChange` only works for files that existed at startup. |
 | `../shared.json` in my extra files is **ignored** | Relative paths can't leave the settings folder | Use the full path, for example `C:\config\shared.json`. |

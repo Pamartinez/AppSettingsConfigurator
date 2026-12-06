@@ -19,7 +19,7 @@ public sealed class ApplicationSettingsOptions
 	/// <summary>The environment name. If null or blank, will be read from the host (see <see cref="ConfigurationBuilderExtensions.AddEnvironmentSettings"/>).</summary>
 	public string? Environment { get; set; }
 
-	/// <summary>Additional JSON configuration files to load as overrides, in order.</summary>
+	/// <summary>Additional JSON configuration files to load as overrides, in order, by their exact name (no <c>appsettings.</c> prefix is added). Missing files are skipped.</summary>
 	public IList<string> OverrideFilePaths { get; } = new List<string>();
 
 	/// <summary>Whether the configuration should be reloaded when the files change. Defaults to false.</summary>

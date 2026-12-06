@@ -16,7 +16,8 @@ public static class ConfigurationBuilderExtensions
 	/// </summary>
 	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to add the JSON files to.</param>
 	/// <param name="overrideFilePaths">
-	///     The JSON configuration files to add. Each falls back to <c>appsettings.{name}</c> when the file itself does not exist; files that are not found are skipped.
+	///     The JSON configuration files to add, loaded by their exact name (for example <c>Production.us-east-1.json</c>, no <c>appsettings.</c> prefix is added).
+	///     Files that are not found are skipped.
 	/// </param>
 	/// <param name="basePath">
 	///     The base path where the configuration files are located. Defaults to "Settings". A relative path is resolved against the builder's base path
@@ -32,7 +33,7 @@ public static class ConfigurationBuilderExtensions
 	{
 		if (overrideFilePaths != null)
 			foreach (string filePath in overrideFilePaths)
-				configBuilder.AddCustomJsonFile(filePath, basePath, reloadOnChange);
+				configBuilder.AddOptionalJsonFile(filePath, basePath, reloadOnChange);
 
 		return configBuilder;
 	}
@@ -48,15 +49,16 @@ public static class ConfigurationBuilderExtensions
 	/// <param name="reloadOnChange">Whether the configuration should be reloaded when the file changes. Defaults to false.</param>
 	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
 	/// <remarks>
-	///     This method loads configuration files in a specific hierarchy:
-	///     1. common.json
-	///     2. {account}.json
-	///     3. {region}.json
-	///     4. {account}.{region}.json
-	///     5. {environment}.json
-	///     6. {environment}.{account}.json
-	///     7. {environment}.{region}.json
-	///     8. {environment}.{account}.{region}.json
+	///     Each file is looked up as <c>appsettings.{name}.json</c> first, then as <c>{name}.json</c>; only the first one found is loaded,
+	///     and levels with no file are skipped. The hierarchy is:
+	///     1. appsettings.common.json
+	///     2. appsettings.{account}.json
+	///     3. appsettings.{region}.json
+	///     4. appsettings.{account}.{region}.json
+	///     5. appsettings.{environment}.json
+	///     6. appsettings.{environment}.{account}.json
+	///     7. appsettings.{environment}.{region}.json
+	///     8. appsettings.{environment}.{account}.{region}.json
 	/// </remarks>
 	public static IConfigurationBuilder AddEnvironmentSettings(
 		this IConfigurationBuilder configBuilder,
@@ -208,39 +210,44 @@ public static class ConfigurationBuilderExtensions
 
 		foreach (string? name in hierarchy)
 			if (name != null)
-				configBuilder.AddCustomJsonFile($"{name}.json", basePath, reloadOnChange);
+				configBuilder.AddFirstExistingJsonFile(basePath, reloadOnChange, $"appsettings.{name}.json", $"{name}.json");
 
 		return configBuilder;
 	}
 
 	/// <summary>
-	///     Adds an optional JSON configuration file, falling back to <c>appsettings.{fileName}</c> when <paramref name="fileName"/> does not exist.
-	///     Nothing is added when neither file exists.
+	///     Adds a JSON configuration file by its exact name if it exists; nothing is added when it does not.
 	/// </summary>
 	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to add the JSON file to.</param>
-	/// <param name="fileName">The file name to look for, for example <c>common.json</c>.</param>
+	/// <param name="fileName">The file name, for example <c>appsettings.Production.json</c>.</param>
 	/// <param name="basePath">
 	///     The folder containing the file. A relative path is resolved against the builder's base path
 	///     (<see cref="FileConfigurationExtensions.SetBasePath"/>, defaulting to the application folder), not the current working directory.
 	/// </param>
 	/// <param name="reloadOnChange">Whether the configuration should be reloaded when the file changes. Defaults to false.</param>
 	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
-	internal static IConfigurationBuilder AddCustomJsonFile(
+	internal static IConfigurationBuilder AddOptionalJsonFile(
 		this IConfigurationBuilder configBuilder,
 		string fileName,
 		string basePath = "",
 		bool reloadOnChange = false)
 	{
-		foreach (string candidate in new[] { fileName, $"appsettings.{fileName}" })
+		string path = Path.Combine(basePath, fileName);
+		if (configBuilder.FileExists(path)) configBuilder.AddJsonFile(path, true, reloadOnChange);
+
+		return configBuilder;
+	}
+
+	private static void AddFirstExistingJsonFile(this IConfigurationBuilder configBuilder, string basePath, bool reloadOnChange, params string[] fileNames)
+	{
+		foreach (string fileName in fileNames)
 		{
-			string path = Path.Combine(basePath, candidate);
+			string path = Path.Combine(basePath, fileName);
 			if (!configBuilder.FileExists(path)) continue;
 
 			configBuilder.AddJsonFile(path, true, reloadOnChange);
-			break;
+			return;
 		}
-
-		return configBuilder;
 	}
 
 	private static string? Join(params string?[] parts)

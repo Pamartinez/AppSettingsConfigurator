@@ -20,7 +20,7 @@ public sealed class AddApplicationSettingsTests : SettingsTestBase
 	public void AppSettingsIsRequiredAndOtherFilesAreOptional()
 	{
 		WriteSetting("appsettings.json", "base");
-		WriteSetting("common.json", "common");
+		WriteSetting("appsettings.common.json", "common");
 
 		IConfigurationBuilder builder = new ConfigurationBuilder().AddApplicationSettings(basePath: Dir);
 
@@ -33,14 +33,14 @@ public sealed class AddApplicationSettingsTests : SettingsTestBase
 	public void LoadsSourcesInDocumentedOrder()
 	{
 		WriteSetting("appsettings.json", "base");
-		WriteSetting("common.json", "common");
-		WriteSetting("Dev.json", "dev");
+		WriteSetting("appsettings.common.json", "common");
+		WriteSetting("appsettings.Dev.json", "dev");
 		WriteSetting("override.json", "override");
 
 		IConfigurationBuilder builder = new ConfigurationBuilder()
 			.AddApplicationSettings(new[] { "override.json" }, Dir, environment: "Dev");
 
-		Assert.Equal(new[] { "appsettings.json", "common.json", "Dev.json", "override.json" }, LoadedJsonFiles(builder));
+		Assert.Equal(new[] { "appsettings.json", "appsettings.common.json", "appsettings.Dev.json", "override.json" }, LoadedJsonFiles(builder));
 		Assert.IsType<EnvironmentVariablesConfigurationSource>(builder.Sources.Last());
 		Assert.Equal("override", builder.Build()["Key"]);
 	}
@@ -85,7 +85,7 @@ public sealed class AddApplicationSettingsTests : SettingsTestBase
 	public void PassesReloadOnChangeToEveryFile(bool reloadOnChange)
 	{
 		WriteSetting("appsettings.json", "base");
-		WriteSetting("common.json", "common");
+		WriteSetting("appsettings.common.json", "common");
 		WriteSetting("override.json", "override");
 
 		IConfigurationBuilder builder = new ConfigurationBuilder()
@@ -99,7 +99,7 @@ public sealed class AddApplicationSettingsTests : SettingsTestBase
 	{
 		string settings = Path.Combine(Dir, "Settings");
 		WriteSetting("appsettings.json", "base", settings);
-		WriteSetting("common.json", "common", settings);
+		WriteSetting("appsettings.common.json", "common", settings);
 		Assert.NotEqual(Path.GetFullPath(Dir), Path.GetFullPath(Directory.GetCurrentDirectory()));
 
 		IConfiguration config = new ConfigurationBuilder()
@@ -114,7 +114,7 @@ public sealed class AddApplicationSettingsTests : SettingsTestBase
 	public void Options_AppliesEveryOption()
 	{
 		WriteSetting("appsettings.json", "base");
-		WriteSetting("Dev.acct.us-east-1.json", "layered");
+		WriteSetting("appsettings.Dev.acct.us-east-1.json", "layered");
 		WriteSetting("override.json", "override");
 
 		IConfigurationBuilder builder = new ConfigurationBuilder()
@@ -129,7 +129,7 @@ public sealed class AddApplicationSettingsTests : SettingsTestBase
 				o.AddEnvironmentVariables = false;
 			});
 
-		Assert.Equal(new[] { "appsettings.json", "Dev.acct.us-east-1.json", "override.json" }, LoadedJsonFiles(builder));
+		Assert.Equal(new[] { "appsettings.json", "appsettings.Dev.acct.us-east-1.json", "override.json" }, LoadedJsonFiles(builder));
 		Assert.All(builder.Sources.OfType<JsonConfigurationSource>(), s => Assert.True(s.ReloadOnChange));
 		Assert.DoesNotContain(builder.Sources, s => s is EnvironmentVariablesConfigurationSource);
 		Assert.Equal("override", builder.Build()["Key"]);
@@ -140,7 +140,7 @@ public sealed class AddApplicationSettingsTests : SettingsTestBase
 	{
 		var settings = Path.Combine(Dir, "Settings");
 		WriteSetting("appsettings.json", "base", settings);
-		WriteSetting("common.json", "common", settings);
+		WriteSetting("appsettings.common.json", "common", settings);
 
 		IConfigurationBuilder positional = new ConfigurationBuilder().SetBasePath(Dir).AddApplicationSettings();
 		IConfigurationBuilder withOptions = new ConfigurationBuilder().SetBasePath(Dir).AddApplicationSettings(_ => { });

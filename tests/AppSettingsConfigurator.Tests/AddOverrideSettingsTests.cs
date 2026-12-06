@@ -19,6 +19,20 @@ public sealed class AddOverrideSettingsTests : SettingsTestBase
 	}
 
 	[Fact]
+	public void LoadsExactNameWithoutAddingPrefix()
+	{
+		WriteSetting("Production.us-east-1.json", "exact");
+		WriteSetting("appsettings.Production.us-east-1.json", "prefixed");
+		WriteSetting("appsettings.local.json", "prefixed-local");
+
+		IConfigurationBuilder builder = new ConfigurationBuilder()
+			.AddOverrideSettings(new[] { "Production.us-east-1.json", "local.json" }, Dir);
+
+		Assert.Equal(new[] { "Production.us-east-1.json" }, LoadedJsonFiles(builder));
+		Assert.Equal("exact", builder.Build()["Key"]);
+	}
+
+	[Fact]
 	public void MissingFilesAreSkipped()
 	{
 		WriteSetting("present.json", "present");

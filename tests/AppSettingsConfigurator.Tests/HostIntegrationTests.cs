@@ -20,8 +20,8 @@ public sealed class HostIntegrationTests : SettingsTestBase
 	{
 		string settings = Path.Combine(Dir, "Settings");
 		WriteSetting("appsettings.json", "base", settings);
-		WriteSetting("common.json", "common", settings);
-		WriteSetting("Staging.json", "staging", settings);
+		WriteSetting("appsettings.common.json", "common", settings);
+		WriteSetting("appsettings.Staging.json", "staging", settings);
 	}
 
 	[Fact]
@@ -33,7 +33,7 @@ public sealed class HostIntegrationTests : SettingsTestBase
 		builder.Configuration.AddApplicationSettings(o => o.AddEnvironmentVariables = false);
 
 		Assert.Equal("staging", builder.Configuration["Key"]);
-		Assert.Equal("loaded", builder.Configuration["common.json"]);
+		Assert.Equal("loaded", builder.Configuration["appsettings.common.json"]);
 	}
 
 	[Fact]
@@ -51,21 +51,21 @@ public sealed class HostIntegrationTests : SettingsTestBase
 	public void HostEnvironmentOverload_IgnoresUnprefixedEnvironmentVariable()
 	{
 		WriteSettingsFolder();
-		WriteSetting("Other.json", "other", Path.Combine(Dir, "Settings"));
+		WriteSetting("appsettings.Other.json", "other", Path.Combine(Dir, "Settings"));
 		Environment.SetEnvironmentVariable("ENVIRONMENT", "Other");
 		HostApplicationBuilder builder = CreateHostBuilder("Staging");
 
 		builder.Configuration.AddApplicationSettings(builder.Environment, o => o.AddEnvironmentVariables = false);
 
 		Assert.Equal("staging", builder.Configuration["Key"]);
-		Assert.Null(builder.Configuration["Other.json"]);
+		Assert.Null(builder.Configuration["appsettings.Other.json"]);
 	}
 
 	[Fact]
 	public void HostEnvironmentOverload_IgnoresConflictingEnvironmentVariables()
 	{
 		WriteSettingsFolder();
-		WriteSetting("Other.json", "other", Path.Combine(Dir, "Settings"));
+		WriteSetting("appsettings.Other.json", "other", Path.Combine(Dir, "Settings"));
 		HostApplicationBuilder builder = CreateHostBuilder("Staging");
 		Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Other");
 
@@ -89,7 +89,7 @@ public sealed class HostIntegrationTests : SettingsTestBase
 	public void HostEnvironmentOverload_ConfigureCanOverrideEnvironment()
 	{
 		WriteSettingsFolder();
-		WriteSetting("Other.json", "other", Path.Combine(Dir, "Settings"));
+		WriteSetting("appsettings.Other.json", "other", Path.Combine(Dir, "Settings"));
 		HostApplicationBuilder builder = CreateHostBuilder("Staging");
 
 		builder.Configuration.AddApplicationSettings(builder.Environment, o =>
@@ -113,7 +113,7 @@ public sealed class HostIntegrationTests : SettingsTestBase
 	public void UnprefixedEnvironmentVariableIsTreatedAsHostEnvironment()
 	{
 		WriteSettingsFolder();
-		WriteSetting("Other.json", "other", Path.Combine(Dir, "Settings"));
+		WriteSetting("appsettings.Other.json", "other", Path.Combine(Dir, "Settings"));
 		Environment.SetEnvironmentVariable("ENVIRONMENT", "Other");
 		HostApplicationBuilder builder = CreateHostBuilder("Staging");
 
