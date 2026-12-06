@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+
+namespace AppSettingsConfigurator;
+
+/// <summary>
+///     Extension methods for <see cref="IConfigurationBuilder"/> to add application settings from various sources.
+/// </summary>
+public static class ConfigurationBuilderExtensions
+{
+	/// <summary>
+	///     Adds an optional JSON configuration file, falling back to <c>appsettings.{fileName}</c> when <paramref name="fileName"/> does not exist.
+	///     Nothing is added when neither file exists.
+	/// </summary>
+	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to add the JSON file to.</param>
+	/// <param name="fileName">The file name to look for, for example <c>common.json</c>.</param>
+	/// <param name="basePath">
+	///     The folder containing the file. A relative path is resolved against the builder's base path
+	///     (<see cref="FileConfigurationExtensions.SetBasePath"/>, defaulting to the application folder), not the current working directory.
+	/// </param>
+	/// <param name="reloadOnChange">Whether the configuration should be reloaded when the file changes. Defaults to false.</param>
+	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
+	public static IConfigurationBuilder AddCustomJsonFile(
+		this IConfigurationBuilder configBuilder,
+		string fileName,
+		string basePath = "",
+		bool reloadOnChange = false)
+	{
+		foreach (string candidate in new[] { fileName, $"appsettings.{fileName}" })
+		{
+			string path = Path.Combine(basePath, candidate);
+			if (!configBuilder.FileExists(path)) continue;
+
+			configBuilder.AddJsonFile(path, true, reloadOnChange);
+			break;
+		}
+
+		return configBuilder;
+	}
+
+	/// <summary>
+	///     Adds JSON configuration files, in order, so each one overrides the settings before it.
+	/// </summary>
+	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to add the JSON files to.</param>
+	/// <param name="overrideFilePaths">The JSON configuration files to add. Missing files are skipped (see <see cref="AddCustomJsonFile"/>).</param>
+	/// <param name="basePath">The base path where the configuration files are located. Defaults to "Settings".</param>
+	/// <param name="reloadOnChange">Whether the configuration should be reloaded when the file changes. Defaults to false.</param>
+	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
+	public static IConfigurationBuilder AddOverrideSettings(
+		this IConfigurationBuilder configBuilder,
+		IEnumerable<string>? overrideFilePaths,
+		string basePath = "Settings",
+		bool reloadOnChange = false)
+	{
+		if (overrideFilePaths != null)
+			foreach (string filePath in overrideFilePaths)
+				configBuilder.AddCustomJsonFile(filePath, basePath, reloadOnChange);
+
+		return configBuilder;
+	}
+
+	/// <summary>
+	///     Adds environment-specific JSON configuration files to the configuration builder based on account, region, and environment.
+	/// </summary>
+	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to add the JSON files to.</param>
+	/// <param name="basePath">The base path where the configuration files are located. Defaults to "Settings".</param>
+	/// <param name="account">The AWS account name. If null or blank, will be read from the "Account" environment variable.</param>
+	/// <param name="region">The AWS region name. If null or blank, will be read from the "Region" environment variable.</param>
+	/// <param name="environment">The environment name. If null or blank, will be read from the "ASPNETCORE_ENVIRONMENT" or "DOTNET_ENVIRONMENT" environment variable, then the host's "environment" setting (--environment, WebApplicationFactory.UseEnvironment).</param>
+	/// <param name="reloadOnChange">Whether the configuration should be reloaded when the file changes. Defaults to false.</param>
+	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
+	/// <remarks>
+	///     This method loads configuration files in a specific hierarchy:
+	///     1. common.json
+	///     2. {account}.json
+	///     3. {region}.json
+	///     4. {account}.{region}.json
+	///     5. {environment}.json
+	///     6. {environment}.{account}.json
+	///     7. {environment}.{region}.json
+	///     8. {environment}.{account}.{region}.json
+	/// </remarks>
+	public static IConfigurationBuilder AddEnvironmentSettings(
+		this IConfigurationBuilder configBuilder,
+		string basePath = "Settings",
+		string? account = null,
+		string? region = null,
+		string? environment = null,
+		bool reloadOnChange = false) =>
+		configBuilder.AddEnvironmentalApplicationSettings(basePath, account, region, environment, reloadOnChange);
+
+	/// <summary>
+	///     Adds application settings from multiple sources including standard appsettings.json, environmental settings, and override files.
+	/// </summary>
+	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to add the configuration sources to.</param>
+	/// <param name="overrideFilePaths">Additional JSON configuration files to load as overrides, in order. Optional.</param>
+	/// <param name="basePath">The base path where the configuration files are located. Defaults to "Settings".</param>
+	/// <param name="account">The AWS account name. If null, will be read from the "Account" environment variable.</param>
+	/// <param name="region">The AWS region name. If null, will be read from the "Region" environment variable.</param>
+	/// <param name="environment">The environment name. If null, will be read from the host (see <see cref="AddEnvironmentSettings"/>).</param>
+	/// <param name="reloadOnChange">Whether the configuration should be reloaded when the file changes. Defaults to false.</param>
+	/// <param name="addEnvironmentVariables">
+	///     Whether to add environment variables last. Pass false when the host already adds them (WebApplication.CreateBuilder, Host.CreateDefaultBuilder),
+	///     otherwise they are added twice and override command-line arguments. Defaults to true.
+	/// </param>
+	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
+	/// <remarks>
+	///     This method loads configuration in the following order:
+	///     1. appsettings.json (required)
+	///     2. Environmental application settings (see <see cref="AddEnvironmentSettings"/>)
+	///     3. Override files specified in <paramref name="overrideFilePaths"/>
+	///     4. Environment variables (when <paramref name="addEnvironmentVariables"/> is true)
+	/// </remarks>
+	public static IConfigurationBuilder AddApplicationSettings(
+		this IConfigurationBuilder configBuilder,
+		IEnumerable<string>? overrideFilePaths = null,
+		string basePath = "Settings",
+		string? account = null,
+		string? region = null,
+		string? environment = null,
+		bool reloadOnChange = false,
+		bool addEnvironmentVariables = true)
+	{
+		configBuilder.AddJsonFile(Path.Combine(basePath, "appsettings.json"), false, reloadOnChange);
+
+		configBuilder.AddEnvironmentalApplicationSettings(basePath, account, region, environment, reloadOnChange);
+		configBuilder.AddOverrideSettings(overrideFilePaths, basePath, reloadOnChange);
+
+		if (addEnvironmentVariables) configBuilder.AddEnvironmentVariables();
+
+		return configBuilder;
+	}
+
+	/// <inheritdoc cref="AddEnvironmentSettings"/>
+	internal static IConfigurationBuilder AddEnvironmentalApplicationSettings(
+		this IConfigurationBuilder configBuilder,
+		string basePath = "Settings",
+		string? account = null,
+		string? region = null,
+		string? environment = null,
+		bool reloadOnChange = false)
+	{
+		if (string.IsNullOrWhiteSpace(account)) account = Environment.GetEnvironmentVariable("Account");
+
+		if (string.IsNullOrWhiteSpace(region)) region = Environment.GetEnvironmentVariable("Region");
+
+		if (string.IsNullOrWhiteSpace(environment)) environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+
+		// Env vars first: a plain ENVIRONMENT variable also lands on this key and would beat the host's real environment.
+		if (string.IsNullOrWhiteSpace(environment)) environment = (configBuilder as IConfiguration)?[HostDefaults.EnvironmentKey];
+
+		string?[] hierarchy =
+		{
+			"common",
+			Join(account),
+			Join(region),
+			Join(account, region),
+			Join(environment),
+			Join(environment, account),
+			Join(environment, region),
+			Join(environment, account, region)
+		};
+
+		foreach (string? name in hierarchy)
+			if (name != null)
+				configBuilder.AddCustomJsonFile($"{name}.json", basePath, reloadOnChange);
+
+		return configBuilder;
+	}
+
+	private static string? Join(params string?[] parts)
+	{
+		foreach (string? part in parts)
+			if (string.IsNullOrWhiteSpace(part))
+				return null;
+
+		return string.Join(".", parts);
+	}
+
+	// File.Exists would check the working directory, but AddJsonFile loads relative paths from the builder's base path.
+	private static bool FileExists(this IConfigurationBuilder configBuilder, string path) =>
+		Path.IsPathRooted(path) ? File.Exists(path) : configBuilder.GetFileProvider().GetFileInfo(path).Exists;
+}
