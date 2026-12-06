@@ -48,19 +48,65 @@ public sealed class HostIntegrationTests : SettingsTestBase
 	}
 
 	[Fact]
-	public void PassingHostEnvironmentExplicitlyIgnoresUnprefixedEnvironmentVariable()
+	public void HostEnvironmentOverload_IgnoresUnprefixedEnvironmentVariable()
 	{
 		WriteSettingsFolder();
+		WriteSetting("Other.json", "other", Path.Combine(Dir, "Settings"));
 		Environment.SetEnvironmentVariable("ENVIRONMENT", "Other");
 		HostApplicationBuilder builder = CreateHostBuilder("Staging");
 
-		builder.Configuration.AddApplicationSettings(o =>
+		builder.Configuration.AddApplicationSettings(builder.Environment, o => o.AddEnvironmentVariables = false);
+
+		Assert.Equal("staging", builder.Configuration["Key"]);
+		Assert.Null(builder.Configuration["Other.json"]);
+	}
+
+	[Fact]
+	public void HostEnvironmentOverload_IgnoresConflictingEnvironmentVariables()
+	{
+		WriteSettingsFolder();
+		WriteSetting("Other.json", "other", Path.Combine(Dir, "Settings"));
+		HostApplicationBuilder builder = CreateHostBuilder("Staging");
+		Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Other");
+
+		builder.Configuration.AddApplicationSettings(builder.Environment, o => o.AddEnvironmentVariables = false);
+
+		Assert.Equal("staging", builder.Configuration["Key"]);
+	}
+
+	[Fact]
+	public void HostEnvironmentOverload_WorksWithoutConfigure()
+	{
+		WriteSettingsFolder();
+		HostApplicationBuilder builder = CreateHostBuilder("Staging");
+
+		builder.Configuration.AddApplicationSettings(builder.Environment);
+
+		Assert.Equal("staging", builder.Configuration["Key"]);
+	}
+
+	[Fact]
+	public void HostEnvironmentOverload_ConfigureCanOverrideEnvironment()
+	{
+		WriteSettingsFolder();
+		WriteSetting("Other.json", "other", Path.Combine(Dir, "Settings"));
+		HostApplicationBuilder builder = CreateHostBuilder("Staging");
+
+		builder.Configuration.AddApplicationSettings(builder.Environment, o =>
 		{
-			o.Environment = builder.Environment.EnvironmentName;
+			o.Environment = "Other";
 			o.AddEnvironmentVariables = false;
 		});
 
-		Assert.Equal("staging", builder.Configuration["Key"]);
+		Assert.Equal("other", builder.Configuration["Key"]);
+	}
+
+	[Fact]
+	public void HostEnvironmentOverload_NullHostEnvironmentThrows()
+	{
+		HostApplicationBuilder builder = CreateHostBuilder("Staging");
+
+		Assert.Throws<ArgumentNullException>(() => builder.Configuration.AddApplicationSettings((IHostEnvironment)null!));
 	}
 
 	[Fact]

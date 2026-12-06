@@ -135,7 +135,39 @@ public static class ConfigurationBuilderExtensions
 		var options = new ApplicationSettingsOptions();
 		configure(options);
 
-		return configBuilder.AddApplicationSettings(
+		return configBuilder.AddApplicationSettings(options);
+	}
+
+	/// <summary>
+	///     Adds application settings using the host's environment name, so a stray <c>ENVIRONMENT</c> variable
+	///     or other configuration value cannot pick a different environment than the host is running in.
+	///     Same load order as <see cref="AddApplicationSettings(IConfigurationBuilder, IEnumerable{string}, string, string, string, string, bool, bool)"/>.
+	/// </summary>
+	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to add the configuration sources to.</param>
+	/// <param name="hostEnvironment">The host environment whose <see cref="IHostEnvironment.EnvironmentName"/> is used.</param>
+	/// <param name="configure">Optionally sets other options. Setting <see cref="ApplicationSettingsOptions.Environment"/> here overrides the host's environment name.</param>
+	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
+	/// <example>
+	///     <code>
+	///     var builder = WebApplication.CreateBuilder(args);
+	///     builder.Configuration.AddApplicationSettings(builder.Environment, o => o.AddEnvironmentVariables = false);
+	///     </code>
+	/// </example>
+	public static IConfigurationBuilder AddApplicationSettings(
+		this IConfigurationBuilder configBuilder,
+		IHostEnvironment hostEnvironment,
+		Action<ApplicationSettingsOptions>? configure = null)
+	{
+		if (hostEnvironment == null) throw new ArgumentNullException(nameof(hostEnvironment));
+
+		var options = new ApplicationSettingsOptions { Environment = hostEnvironment.EnvironmentName };
+		configure?.Invoke(options);
+
+		return configBuilder.AddApplicationSettings(options);
+	}
+
+	private static IConfigurationBuilder AddApplicationSettings(this IConfigurationBuilder configBuilder, ApplicationSettingsOptions options) =>
+		configBuilder.AddApplicationSettings(
 			options.OverrideFilePaths,
 			options.BasePath,
 			options.Account,
@@ -143,7 +175,6 @@ public static class ConfigurationBuilderExtensions
 			options.Environment,
 			options.ReloadOnChange,
 			options.AddEnvironmentVariables);
-	}
 
 	/// <inheritdoc cref="AddEnvironmentSettings"/>
 	internal static IConfigurationBuilder AddEnvironmentalApplicationSettings(
