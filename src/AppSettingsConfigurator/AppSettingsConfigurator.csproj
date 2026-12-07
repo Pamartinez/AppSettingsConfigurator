@@ -3,6 +3,10 @@
   <PropertyGroup>
     <TargetFrameworks>netstandard2.0;net48;net8.0;net9.0;net10.0</TargetFrameworks>
     <RootNamespace>AppSettingsConfigurator</RootNamespace>
+    <PackageId>AppSettingsConfigurator</PackageId>
+    <Description>Loads layered appsettings JSON files for the current environment, AWS account and region, plus environment variables, so each deployment gets the right settings automatically.</Description>
+    <PackageTags>configuration;appsettings;json;environment;aws;region;settings</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +21,11 @@
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../assets/icon.png" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 
 </Project>
