@@ -53,10 +53,10 @@ Without this library, you write that "which file do I load?" code yourself in ev
 
 ### Step 1: Add the library to your app
 
-Add this line inside an `<ItemGroup>` in your app's `.csproj` file. Change the path to wherever this repo is on your machine:
+Install the [NuGet package](https://www.nuget.org/packages/AppSettingsConfigurator):
 
-```xml
-<ProjectReference Include="..\AppSettingsConfigurator\src\AppSettingsConfigurator\AppSettingsConfigurator.csproj" />
+```bash
+dotnet add package AppSettingsConfigurator
 ```
 
 ### Step 2: Create a folder called `Settings`
