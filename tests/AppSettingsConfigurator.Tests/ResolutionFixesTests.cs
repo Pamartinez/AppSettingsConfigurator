@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Primitives;
 using Xunit;
 
 namespace AppSettingsConfigurator.Tests;
@@ -324,6 +326,41 @@ public sealed class ResolutionFixesTests : SettingsTestBase
 	[Fact]
 	public void LoadedFilesThrowsOnNullBuilder() =>
 		Assert.Throws<ArgumentNullException>(() => ((IConfigurationBuilder)null!).GetLoadedSettingsFiles());
+
+	private sealed class CountingFileProvider : IFileProvider
+	{
+		private readonly PhysicalFileProvider _inner;
+
+		public CountingFileProvider(string root) => _inner = new PhysicalFileProvider(root);
+
+		public int Listings { get; private set; }
+
+		public IDirectoryContents GetDirectoryContents(string subpath)
+		{
+			Listings++;
+			return _inner.GetDirectoryContents(subpath);
+		}
+
+		public IFileInfo GetFileInfo(string subpath) => _inner.GetFileInfo(subpath);
+
+		public IChangeToken Watch(string filter) => _inner.Watch(filter);
+	}
+
+	[Fact]
+	public void SettingsFolderIsListedOncePerCall()
+	{
+		string settings = System.IO.Path.Combine(Dir, "Settings");
+		WriteSetting("appsettings.Dev.acct.json", "found", settings);
+		var provider = new CountingFileProvider(Dir);
+		IConfigurationBuilder builder = new ConfigurationBuilder().SetFileProvider(provider);
+
+		builder.AddEnvironmentSettings(account: "acct", region: "us-east-1", environment: "Dev");
+		Assert.Equal(1, provider.Listings);
+
+		builder.AddOverrideSettings(new[] { "a.json", "b.json", "c.json" });
+		Assert.Equal(2, provider.Listings);
+		Assert.Equal("found", builder.Build()["Key"]);
+	}
 
 	[Fact]
 	public void MissingSettingsFolderIsSkipped()

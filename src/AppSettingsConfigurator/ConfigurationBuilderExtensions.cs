@@ -35,8 +35,11 @@ public static class ConfigurationBuilderExtensions
 		bool reloadOnChange = false)
 	{
 		if (overrideFilePaths != null)
+		{
+			var listings = new FolderListings();
 			foreach (string filePath in overrideFilePaths)
-				configBuilder.AddOptionalJsonFile(filePath, basePath, reloadOnChange);
+				configBuilder.AddOptionalJsonFile(filePath, basePath, reloadOnChange, listings);
+		}
 
 		return configBuilder;
 	}
@@ -213,9 +216,10 @@ public static class ConfigurationBuilderExtensions
 			Join(environment, account, region)
 		};
 
+		var listings = new FolderListings();
 		foreach (string? name in hierarchy)
 			if (name != null)
-				configBuilder.AddFirstExistingJsonFile(basePath, reloadOnChange, $"appsettings.{name}.json", $"{name}.json");
+				configBuilder.AddFirstExistingJsonFile(basePath, reloadOnChange, listings, $"appsettings.{name}.json", $"{name}.json");
 
 		return configBuilder;
 	}
@@ -263,18 +267,31 @@ public static class ConfigurationBuilderExtensions
 		this IConfigurationBuilder configBuilder,
 		string fileName,
 		string basePath = "",
-		bool reloadOnChange = false)
+		bool reloadOnChange = false) =>
+		configBuilder.AddOptionalJsonFile(fileName, basePath, reloadOnChange, new FolderListings());
+
+	private static IConfigurationBuilder AddOptionalJsonFile(
+		this IConfigurationBuilder configBuilder,
+		string fileName,
+		string basePath,
+		bool reloadOnChange,
+		FolderListings listings)
 	{
-		configBuilder.AddFirstExistingJsonFile(basePath, reloadOnChange, fileName);
+		configBuilder.AddFirstExistingJsonFile(basePath, reloadOnChange, listings, fileName);
 
 		return configBuilder;
 	}
 
-	private static void AddFirstExistingJsonFile(this IConfigurationBuilder configBuilder, string basePath, bool reloadOnChange, params string[] fileNames)
+	private static void AddFirstExistingJsonFile(
+		this IConfigurationBuilder configBuilder,
+		string basePath,
+		bool reloadOnChange,
+		FolderListings listings,
+		params string[] fileNames)
 	{
 		foreach (string fileName in fileNames)
 		{
-			string? path = configBuilder.ResolvePath(Path.Combine(basePath, fileName));
+			string? path = configBuilder.ResolvePath(Path.Combine(basePath, fileName), listings);
 			if (path == null) continue;
 
 			configBuilder.AddJsonFile(path, true, reloadOnChange);
@@ -315,15 +332,19 @@ public static class ConfigurationBuilderExtensions
 	///     Finds the file on disk, matching its name exactly first and then ignoring case, and returns its path with the real casing,
 	///     or null when no file matches. Lists the folder even where names ignore case (Windows), so the result is the same on every OS.
 	/// </summary>
-	private static string? ResolvePath(this IConfigurationBuilder configBuilder, string path)
+	private static string? ResolvePath(this IConfigurationBuilder configBuilder, string path, FolderListings listings)
 	{
 		string folder = Path.GetDirectoryName(path) ?? "";
 		string name = Path.GetFileName(path);
 
-		// File.Exists would check the working directory, but AddJsonFile loads relative paths from the builder's base path.
-		IEnumerable<string> names = Path.IsPathRooted(path)
-			? Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Select(f => Path.GetFileName(f) ?? "") : Enumerable.Empty<string>()
-			: configBuilder.GetFileProvider().GetDirectoryContents(folder).Where(f => !f.IsDirectory).Select(f => f.Name);
+		if (!listings.TryGetValue(folder, out string[]? names))
+		{
+			// File.Exists would check the working directory, but AddJsonFile loads relative paths from the builder's base path.
+			names = Path.IsPathRooted(path)
+				? Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Select(f => Path.GetFileName(f) ?? "").ToArray() : Array.Empty<string>()
+				: configBuilder.GetFileProvider().GetDirectoryContents(folder).Where(f => !f.IsDirectory).Select(f => f.Name).ToArray();
+			listings[folder] = names;
+		}
 
 		string? match = null;
 		foreach (string candidate in names)
@@ -336,5 +357,11 @@ public static class ConfigurationBuilderExtensions
 		}
 
 		return match == null ? null : Path.Combine(folder, match);
+	}
+
+	/// <summary>File names per folder, listed once per call so each level doesn't list the same folder again.</summary>
+	private sealed class FolderListings : Dictionary<string, string[]>
+	{
+		public FolderListings() : base(StringComparer.Ordinal) { }
 	}
 }
