@@ -55,6 +55,12 @@ public abstract class SettingsTestBase : IDisposable
 
 	protected void WriteJson(string fileName, string json) => File.WriteAllText(Path.Combine(Dir, fileName), json);
 
+	/// <summary>JSON sources whose file exists, so the placeholders reload adds for missing files are left out.</summary>
 	protected static string[] LoadedJsonFiles(IConfigurationBuilder builder) =>
+		builder.Sources.OfType<JsonConfigurationSource>()
+			.Where(s => (s.FileProvider ?? builder.GetFileProvider()).GetFileInfo(s.Path!).Exists)
+			.Select(s => Path.GetFileName(s.Path!)).ToArray();
+
+	protected static string[] RegisteredJsonFiles(IConfigurationBuilder builder) =>
 		builder.Sources.OfType<JsonConfigurationSource>().Select(s => Path.GetFileName(s.Path!)).ToArray();
 }

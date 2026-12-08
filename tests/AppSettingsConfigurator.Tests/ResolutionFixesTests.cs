@@ -161,6 +161,99 @@ public sealed class ResolutionFixesTests : SettingsTestBase
 		Assert.Empty(LoadedJsonFiles(new ConfigurationBuilder().AddEnvironmentSettings(Dir, environment: "Dev")));
 	}
 
+	private static bool WaitFor(IConfiguration config, string expected)
+	{
+		DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+		while (config["Key"] != expected && DateTime.UtcNow < deadline) System.Threading.Thread.Sleep(100);
+		return config["Key"] == expected;
+	}
+
+	[Fact]
+	public void ReloadOnLoadsEnvironmentFileCreatedAfterBuild()
+	{
+		WriteSetting("appsettings.json", "base");
+		IConfiguration config = new ConfigurationBuilder().AddApplicationSettings(basePath: Dir, environment: "Dev", reloadOnChange: true, addEnvironmentVariables: false).Build();
+		Assert.Equal("base", config["Key"]);
+
+		WriteSetting("appsettings.Dev.json", "dev");
+
+		Assert.True(WaitFor(config, "dev"), $"Key was '{config["Key"]}'");
+	}
+
+	[Fact]
+	public void ReloadOnLoadsOverrideFileCreatedAfterBuild()
+	{
+		WriteSetting("appsettings.json", "base");
+		IConfiguration config = new ConfigurationBuilder()
+			.AddApplicationSettings(new[] { "local.json" }, Dir, environment: "Dev", reloadOnChange: true, addEnvironmentVariables: false).Build();
+
+		WriteSetting("local.json", "local");
+
+		Assert.True(WaitFor(config, "local"), $"Key was '{config["Key"]}'");
+	}
+
+	[Fact]
+	public void ReloadOnWatchesRelativeSettingsFolderThatDoesNotExistYet()
+	{
+		IConfiguration config = new ConfigurationBuilder().SetBasePath(Dir).AddEnvironmentSettings("Settings", environment: "Dev", reloadOnChange: true).Build();
+		Assert.Null(config["Key"]);
+
+		WriteSetting("appsettings.Dev.json", "dev", System.IO.Path.Combine(Dir, "Settings"));
+
+		Assert.True(WaitFor(config, "dev"), $"Key was '{config["Key"]}'");
+	}
+
+	[Fact]
+	public void ReloadOffIgnoresFileCreatedAfterBuild()
+	{
+		WriteSetting("appsettings.json", "base");
+		IConfigurationBuilder builder = new ConfigurationBuilder().AddApplicationSettings(basePath: Dir, environment: "Dev", addEnvironmentVariables: false);
+		IConfiguration config = builder.Build();
+
+		WriteSetting("appsettings.Dev.json", "dev");
+		System.Threading.Thread.Sleep(1000);
+
+		Assert.Equal("base", config["Key"]);
+		Assert.Equal(new[] { "appsettings.json" }, RegisteredJsonFiles(builder));
+	}
+
+	[Fact]
+	public void ReloadOnRegistersPrefixedPlaceholderForEveryMissingLevel()
+	{
+		IConfigurationBuilder builder = new ConfigurationBuilder().AddEnvironmentSettings(Dir, "acct", "us-east-1", "Dev", reloadOnChange: true);
+
+		Assert.Equal(
+			new[]
+			{
+				"appsettings.common.json", "appsettings.acct.json", "appsettings.us-east-1.json", "appsettings.acct.us-east-1.json",
+				"appsettings.Dev.json", "appsettings.Dev.acct.json", "appsettings.Dev.us-east-1.json", "appsettings.Dev.acct.us-east-1.json"
+			},
+			RegisteredJsonFiles(builder));
+		Assert.Empty(LoadedJsonFiles(builder));
+	}
+
+	[Fact]
+	public void ReloadOnUsesExistingBareNameInsteadOfPlaceholder()
+	{
+		WriteSetting("Dev.json", "bare");
+
+		IConfigurationBuilder builder = new ConfigurationBuilder().AddEnvironmentSettings(Dir, environment: "Dev", reloadOnChange: true);
+
+		Assert.Equal(new[] { "appsettings.common.json", "Dev.json" }, RegisteredJsonFiles(builder));
+		Assert.Equal("bare", builder.Build()["Key"]);
+	}
+
+	[Fact]
+	public void ReloadOnPlaceholdersDoNotBreakBuildWhenFilesNeverAppear()
+	{
+		WriteSetting("appsettings.json", "base");
+
+		IConfiguration config = new ConfigurationBuilder()
+			.AddApplicationSettings(new[] { "missing.json" }, Dir, "acct", "us-east-1", "Dev", reloadOnChange: true, addEnvironmentVariables: false).Build();
+
+		Assert.Equal("base", config["Key"]);
+	}
+
 	[Fact]
 	public void MissingSettingsFolderIsSkipped()
 	{

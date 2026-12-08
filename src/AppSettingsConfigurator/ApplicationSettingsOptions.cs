@@ -22,7 +22,10 @@ public sealed class ApplicationSettingsOptions
 	/// <summary>Additional JSON configuration files to load as overrides, in order, by their exact name (no <c>appsettings.</c> prefix is added). Missing files are skipped.</summary>
 	public IList<string> OverrideFilePaths { get; } = new List<string>();
 
-	/// <summary>Whether the configuration should be reloaded when the files change. Defaults to false.</summary>
+	/// <summary>
+	///     Whether the configuration should be reloaded when the files change. When true, files that don't exist yet are also watched
+	///     (as <c>appsettings.{name}.json</c>, or the override name), so creating one later loads it. Defaults to false.
+	/// </summary>
 	public bool ReloadOnChange { get; set; }
 
 	/// <summary>

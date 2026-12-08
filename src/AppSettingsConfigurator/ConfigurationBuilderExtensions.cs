@@ -52,7 +52,8 @@ public static class ConfigurationBuilderExtensions
 	/// <remarks>
 	///     Each file is looked up as <c>appsettings.{name}.json</c> first, then as <c>{name}.json</c>; only the first one found is loaded,
 	///     and levels with no file are skipped. File names match ignoring case, so <c>appsettings.dev.json</c> is found for <c>Dev</c> on Linux too;
-	///     an exact-case match is preferred. The hierarchy is:
+	///     an exact-case match is preferred. With <paramref name="reloadOnChange"/>, a level with no file is watched as <c>appsettings.{name}.json</c>
+	///     (exact case), so creating that file later loads it. The hierarchy is:
 	///     1. appsettings.common.json
 	///     2. appsettings.{account}.json
 	///     3. appsettings.{region}.json
@@ -234,8 +235,7 @@ public static class ConfigurationBuilderExtensions
 		string basePath = "",
 		bool reloadOnChange = false)
 	{
-		string? path = configBuilder.ResolvePath(Path.Combine(basePath, fileName));
-		if (path != null) configBuilder.AddJsonFile(path, true, reloadOnChange);
+		configBuilder.AddFirstExistingJsonFile(basePath, reloadOnChange, fileName);
 
 		return configBuilder;
 	}
@@ -250,6 +250,9 @@ public static class ConfigurationBuilderExtensions
 			configBuilder.AddJsonFile(path, true, reloadOnChange);
 			return;
 		}
+
+		// Watch the first name even though it doesn't exist yet, so creating it later loads it.
+		if (reloadOnChange) configBuilder.AddJsonFile(Path.Combine(basePath, fileNames[0]), true, true);
 	}
 
 	private static string? ReadHostEnvironment(this IConfigurationBuilder configBuilder)
