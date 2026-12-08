@@ -4,6 +4,21 @@
 
 **Works with:** .NET Framework 4.6.1 or newer, and every .NET Core / .NET 5+ version (8, 9, 10…).
 
+**Quick start:**
+
+```bash
+dotnet add package AppSettingsConfigurator
+```
+
+```csharp
+using AppSettingsConfigurator;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddApplicationSettings(builder.Environment, o => o.AddEnvironmentVariables = false);
+```
+
+Put `appsettings.json` (required) and any `appsettings.{environment}.json` files in a `Settings` folder that gets copied to the build output. The full walkthrough is in [Section 3](#3-set-it-up-in-5-steps).
+
 ---
 
 ## Contents
@@ -31,6 +46,24 @@ Most apps need **different settings in different places**:
 - In the `us-east-1` region, the timeout should be shorter.
 
 Without this library, you write that "which file do I load?" code yourself in every app. With it, you just name your files correctly, and the library does the rest.
+
+### What you'd otherwise hand-roll
+
+The built-in `ConfigurationBuilder` gives you the pieces, but you still have to wire them up, and the same small mistakes show up from app to app:
+
+- **A pile of `AddJsonFile` calls.** Covering environment, account and region means up to nine files in a specific order (see [Section 4](#4-which-files-get-loaded)). This library adds them in a fixed, documented order and skips any that don't exist.
+- **Files that "exist" but never load.** A common hand-rolled check is `File.Exists("Settings/x.json")`, which looks in the current working directory. `AddJsonFile` loads from the builder's base path (usually the app folder). When those differ, as with services, tests, or `dotnet run` from another folder, files are silently skipped. This library checks against the same base path `AddJsonFile` uses.
+- **The wrong environment.** Reading the environment name from configuration lets a stray `ENVIRONMENT` variable win over the host's real environment. Passing `builder.Environment` makes the library use the host's environment name.
+- **Environment variables loaded twice.** Calling `AddEnvironmentVariables()` again on a host that already added them puts them above command-line arguments. The `AddEnvironmentVariables` option lets you turn that off.
+- **Copy-pasted setup.** One call, `AddApplicationSettings(...)`, replaces the setup block you'd otherwise copy into every project. Behavior stays the same across apps, and fixes land in one place.
+
+### What you get
+
+- One line in `Program.cs` for ASP.NET Core, worker services, console apps and .NET Framework apps.
+- Files only need the settings that differ; everything else comes from earlier files.
+- Optional AWS account and region layers, picked up from the `Account` and `Region` environment variables if you don't set them in code.
+- Extra override files (like a git-ignored `local.json`) that are skipped when they're missing.
+- Targets .NET Standard 2.0, .NET Framework 4.8, and .NET 8, 9 and 10. It only depends on the standard `Microsoft.Extensions.Configuration.Json`, `Microsoft.Extensions.Configuration.EnvironmentVariables` and `Microsoft.Extensions.Hosting.Abstractions` packages.
 
 ---
 
@@ -144,7 +177,8 @@ Replace the `{…}` parts with real values. For environment `Production`, accoun
 - A file only needs the settings that are **different**. Everything else comes from the files loaded before it.
 - Name files in rows 2-9 with the `appsettings.` prefix, as in the table. The short name without it (`Production.json`) also works, for older projects, but if both exist only the `appsettings.` one is loaded. Pick one style; don't keep both.
 - Need a file with a different name, like `Production.us-east-1.json`? Add it as an extra file (row 10). Extra files are loaded by exactly the name you give, with no `appsettings.` added. See [Section 7](#7-code-examples-for-different-kinds-of-apps).
-- The environment name must match the file name exactly, including upper and lower case: environment `Development` → `appsettings.Development.json`.
+- Upper and lower case don't matter for the files in rows 2-10: environment `Development` also finds `appsettings.development.json`, on Linux too. If two files differ only by case (possible on Linux), the one that matches exactly wins. `appsettings.json` itself must be spelled exactly.
+- To see which files were really loaded, call `GetLoadedSettingsFiles()` (see [Section 9](#9-something-isnt-working)).
 
 ---
 
@@ -191,7 +225,7 @@ You can **pass them in code** (see the next section), or **leave them out** and 
 
 | Value | Where it looks (first one found wins) |
 |---|---|
-| **Environment** | 1. `ASPNETCORE_ENVIRONMENT` environment variable<br>2. `DOTNET_ENVIRONMENT` environment variable<br>3. the host's environment (for example `dotnet run -- --environment Staging`) |
+| **Environment** | 1. `ASPNETCORE_ENVIRONMENT` environment variable<br>2. `DOTNET_ENVIRONMENT` environment variable<br>3. an `environment` setting already added to the builder, such as the host's environment (`dotnet run -- --environment Staging`). This works on a host and on a plain `new ConfigurationBuilder()`. |
 | **Account** | the `Account` environment variable |
 | **Region** | the `Region` environment variable |
 
@@ -285,12 +319,19 @@ configBuilder.AddOverrideSettings(new[] { "Production.us-east-1.json", "local.js
 | `Account` | `Account` environment variable | AWS account name. |
 | `Region` | `Region` environment variable | AWS region. |
 | `OverrideFilePaths` | none | Extra files, loaded after everything else, in the order you add them, by their **exact** name. |
-| `ReloadOnChange` | `false` | If `true`, a changed file is re-read while the app is running, with no restart. |
+| `ReloadOnChange` | `false` | If `true`, a changed file is re-read while the app is running, with no restart. A file that doesn't exist yet is watched too, so creating it later loads it (name it `appsettings.{name}.json`, or the exact extra-file name). |
 | `AddEnvironmentVariables` | `true` | Loads environment variables last. **Set it to `false` if you have a host.** |
 
 ---
 
 ## 9. Something isn't working
+
+**First, check which files were loaded.** `GetLoadedSettingsFiles()` lists the full path of every JSON settings file that was found, in load order (later files win):
+
+```csharp
+foreach (string file in builder.Configuration.GetLoadedSettingsFiles())
+    Console.WriteLine($"Loaded settings: {file}");
+```
 
 | Problem | Most likely cause | Fix |
 |---|---|---|
@@ -298,9 +339,9 @@ configBuilder.AddOverrideSettings(new[] { "Production.us-east-1.json", "local.js
 | My `Production.json` values are **ignored** | An `appsettings.Production.json` also exists, and it wins | Keep only one of the two files. |
 | My `appsettings.Production.json` values are **ignored** | The environment isn't set, or is spelled differently | Print `builder.Environment.EnvironmentName` and make sure it matches the file name exactly. |
 | The **wrong** environment's file is loaded | A stray `ENVIRONMENT` environment variable | Pass `builder.Environment`, as in [Step 5](#step-5-add-one-line-of-code). |
-| Works on Windows, **not on Linux or Docker** | File names are case-sensitive on Linux | `appsettings.Production.json` ≠ `appsettings.production.json`. Make the names match exactly. |
+| Works on Windows, **not on Linux or Docker** | `appsettings.json` is spelled differently (only that file must match case exactly), or the files aren't copied into the image | Check the list from `GetLoadedSettingsFiles()`, and make sure the name is exactly `appsettings.json`. |
 | **`--Key=value` command-line args don't work** | Environment variables were added twice | Set `o.AddEnvironmentVariables = false` when you have a host. |
-| A file I **created while the app was running** isn't picked up | Files are found once, at startup | Restart the app. `ReloadOnChange` only works for files that existed at startup. |
+| A file I **created while the app was running** isn't picked up | `ReloadOnChange` is off, or the new file's name doesn't match the watched name | Turn on `ReloadOnChange`, and name the new file exactly `appsettings.{name}.json`, with the same case as the environment, account or region. Otherwise, restart the app. |
 | `../shared.json` in my extra files is **ignored** | Relative paths can't leave the settings folder | Use the full path, for example `C:\config\shared.json`. |
 | Crash with an error about **JSON** or **format** | A typo in a JSON file: a missing comma, quote or bracket | Paste the file into a JSON checker and fix the error it reports. |
 
