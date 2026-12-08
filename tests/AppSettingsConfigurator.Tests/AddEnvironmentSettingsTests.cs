@@ -210,7 +210,7 @@ public sealed class AddEnvironmentSettingsTests : SettingsTestBase
 	}
 
 	[Fact]
-	public void PlainConfigurationBuilderWithoutEnvironmentLoadsNoEnvironmentFiles()
+	public void ReadsEnvironmentFromPlainConfigurationBuilder()
 	{
 		WriteSetting("appsettings.Staging.json", "staging");
 		IConfigurationBuilder builder = new ConfigurationBuilder()
@@ -218,6 +218,6 @@ public sealed class AddEnvironmentSettingsTests : SettingsTestBase
 
 		builder.AddEnvironmentSettings(Dir);
 
-		Assert.Empty(LoadedJsonFiles(builder));
+		Assert.Equal(new[] { "appsettings.Staging.json" }, LoadedJsonFiles(builder));
 	}
 }

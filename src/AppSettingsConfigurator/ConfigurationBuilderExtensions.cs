@@ -194,7 +194,7 @@ public static class ConfigurationBuilderExtensions
 		if (string.IsNullOrWhiteSpace(environment)) environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
 
 		// Env vars first: a plain ENVIRONMENT variable also lands on this key and would beat the host's real environment.
-		if (string.IsNullOrWhiteSpace(environment)) environment = (configBuilder as IConfiguration)?[HostDefaults.EnvironmentKey];
+		if (string.IsNullOrWhiteSpace(environment)) environment = configBuilder.ReadHostEnvironment();
 
 		string?[] hierarchy =
 		{
@@ -247,6 +247,23 @@ public static class ConfigurationBuilderExtensions
 
 			configBuilder.AddJsonFile(path, true, reloadOnChange);
 			return;
+		}
+	}
+
+	private static string? ReadHostEnvironment(this IConfigurationBuilder configBuilder)
+	{
+		if (configBuilder is IConfiguration configuration) return configuration[HostDefaults.EnvironmentKey];
+		if (configBuilder.Sources.Count == 0) return null;
+
+		// A plain ConfigurationBuilder can't be read, so build what it has so far just to see the key.
+		IConfigurationRoot snapshot = configBuilder.Build();
+		try
+		{
+			return snapshot[HostDefaults.EnvironmentKey];
+		}
+		finally
+		{
+			(snapshot as IDisposable)?.Dispose();
 		}
 	}
 
