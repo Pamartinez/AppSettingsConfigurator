@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -253,6 +254,76 @@ public sealed class ResolutionFixesTests : SettingsTestBase
 
 		Assert.Equal("base", config["Key"]);
 	}
+
+	[Fact]
+	public void LoadedFilesAreFullPathsInLoadOrder()
+	{
+		string[] names = { "appsettings.json", "appsettings.common.json", "appsettings.acct.json", "appsettings.Dev.json", "local.json" };
+		foreach (string name in names) WriteSetting(name, name);
+
+		IConfigurationBuilder builder = new ConfigurationBuilder()
+			.AddApplicationSettings(new[] { "local.json" }, Dir, account: "acct", environment: "Dev", addEnvironmentVariables: false);
+
+		Assert.Equal(names.Select(n => System.IO.Path.Combine(Dir, n)), builder.GetLoadedSettingsFiles());
+	}
+
+	[Fact]
+	public void LoadedFilesResolveRelativeBasePathToFullPath()
+	{
+		string settings = System.IO.Path.Combine(Dir, "Settings");
+		WriteSetting("appsettings.json", "base", settings);
+		IConfigurationBuilder builder = new ConfigurationBuilder().SetBasePath(Dir).AddApplicationSettings(addEnvironmentVariables: false);
+
+		Assert.Equal(new[] { System.IO.Path.Combine(settings, "appsettings.json") }, builder.GetLoadedSettingsFiles());
+	}
+
+	[Fact]
+	public void LoadedFilesShowWatchedFileOnceItIsCreated()
+	{
+		IConfigurationBuilder builder = new ConfigurationBuilder().AddEnvironmentSettings(Dir, environment: "Dev", reloadOnChange: true);
+		Assert.Empty(builder.GetLoadedSettingsFiles());
+
+		WriteSetting("appsettings.Dev.json", "dev");
+
+		Assert.Equal(new[] { System.IO.Path.Combine(Dir, "appsettings.Dev.json") }, builder.GetLoadedSettingsFiles());
+	}
+
+	[Fact]
+	public void LoadedFilesIgnoreNonJsonSourcesAndEmptyBuilders()
+	{
+		Assert.Empty(new ConfigurationBuilder().GetLoadedSettingsFiles());
+
+		IConfigurationBuilder builder = new ConfigurationBuilder()
+			.AddInMemoryCollection(new Dictionary<string, string?> { ["Key"] = "memory" })
+			.AddEnvironmentVariables();
+
+		Assert.Empty(builder.GetLoadedSettingsFiles());
+	}
+
+	[Fact]
+	public void LoadedFilesIncludeJsonFilesAddedOutsideTheLibrary()
+	{
+		WriteSetting("extra.json", "extra");
+		IConfigurationBuilder builder = new ConfigurationBuilder().AddJsonFile(System.IO.Path.Combine(Dir, "extra.json"));
+
+		Assert.Equal(new[] { System.IO.Path.Combine(Dir, "extra.json") }, builder.GetLoadedSettingsFiles());
+	}
+
+	[Fact]
+	public void LoadedFilesWorkOnConfigurationManager()
+	{
+#if NET
+		WriteSetting("appsettings.json", "base");
+		var manager = new ConfigurationManager();
+		manager.AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false);
+
+		Assert.Equal(new[] { System.IO.Path.Combine(Dir, "appsettings.json") }, manager.GetLoadedSettingsFiles());
+#endif
+	}
+
+	[Fact]
+	public void LoadedFilesThrowsOnNullBuilder() =>
+		Assert.Throws<ArgumentNullException>(() => ((IConfigurationBuilder)null!).GetLoadedSettingsFiles());
 
 	[Fact]
 	public void MissingSettingsFolderIsSkipped()

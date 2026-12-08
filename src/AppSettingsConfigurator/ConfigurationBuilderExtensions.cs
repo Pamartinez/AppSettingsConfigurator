@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 
 namespace AppSettingsConfigurator;
@@ -216,6 +218,34 @@ public static class ConfigurationBuilderExtensions
 				configBuilder.AddFirstExistingJsonFile(basePath, reloadOnChange, $"appsettings.{name}.json", $"{name}.json");
 
 		return configBuilder;
+	}
+
+	/// <summary>
+	///     Lists the JSON settings files on the builder that exist right now, in load order (later files override earlier ones).
+	///     Watched files that don't exist yet (see <c>reloadOnChange</c>) are left out. Useful for logging which settings an app really loaded.
+	/// </summary>
+	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to inspect.</param>
+	/// <returns>The full path of each file, or the registered path when the file provider has no physical path.</returns>
+	/// <example>
+	///     <code>
+	///     foreach (string file in builder.Configuration.GetLoadedSettingsFiles())
+	///         Console.WriteLine($"Loaded settings: {file}");
+	///     </code>
+	/// </example>
+	public static IReadOnlyList<string> GetLoadedSettingsFiles(this IConfigurationBuilder configBuilder)
+	{
+		if (configBuilder == null) throw new ArgumentNullException(nameof(configBuilder));
+
+		var files = new List<string>();
+		foreach (JsonConfigurationSource source in configBuilder.Sources.OfType<JsonConfigurationSource>())
+		{
+			if (source.Path == null) continue;
+
+			IFileInfo file = (source.FileProvider ?? configBuilder.GetFileProvider()).GetFileInfo(source.Path);
+			if (file.Exists) files.Add(file.PhysicalPath ?? source.Path);
+		}
+
+		return files;
 	}
 
 	/// <summary>
