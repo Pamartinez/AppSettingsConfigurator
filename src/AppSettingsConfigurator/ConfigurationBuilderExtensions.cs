@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
@@ -50,7 +51,8 @@ public static class ConfigurationBuilderExtensions
 	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
 	/// <remarks>
 	///     Each file is looked up as <c>appsettings.{name}.json</c> first, then as <c>{name}.json</c>; only the first one found is loaded,
-	///     and levels with no file are skipped. The hierarchy is:
+	///     and levels with no file are skipped. File names match ignoring case, so <c>appsettings.dev.json</c> is found for <c>Dev</c> on Linux too;
+	///     an exact-case match is preferred. The hierarchy is:
 	///     1. appsettings.common.json
 	///     2. appsettings.{account}.json
 	///     3. appsettings.{region}.json
@@ -216,7 +218,7 @@ public static class ConfigurationBuilderExtensions
 	}
 
 	/// <summary>
-	///     Adds a JSON configuration file by its exact name if it exists; nothing is added when it does not.
+	///     Adds a JSON configuration file if it exists, matching its name ignoring case (exact case preferred); nothing is added when it does not.
 	/// </summary>
 	/// <param name="configBuilder">The <see cref="IConfigurationBuilder"/> to add the JSON file to.</param>
 	/// <param name="fileName">The file name, for example <c>appsettings.Production.json</c>.</param>
@@ -232,8 +234,8 @@ public static class ConfigurationBuilderExtensions
 		string basePath = "",
 		bool reloadOnChange = false)
 	{
-		string path = Path.Combine(basePath, fileName);
-		if (configBuilder.FileExists(path)) configBuilder.AddJsonFile(path, true, reloadOnChange);
+		string? path = configBuilder.ResolvePath(Path.Combine(basePath, fileName));
+		if (path != null) configBuilder.AddJsonFile(path, true, reloadOnChange);
 
 		return configBuilder;
 	}
@@ -242,8 +244,8 @@ public static class ConfigurationBuilderExtensions
 	{
 		foreach (string fileName in fileNames)
 		{
-			string path = Path.Combine(basePath, fileName);
-			if (!configBuilder.FileExists(path)) continue;
+			string? path = configBuilder.ResolvePath(Path.Combine(basePath, fileName));
+			if (path == null) continue;
 
 			configBuilder.AddJsonFile(path, true, reloadOnChange);
 			return;
@@ -276,7 +278,30 @@ public static class ConfigurationBuilderExtensions
 		return string.Join(".", parts);
 	}
 
-	// File.Exists would check the working directory, but AddJsonFile loads relative paths from the builder's base path.
-	private static bool FileExists(this IConfigurationBuilder configBuilder, string path) =>
-		Path.IsPathRooted(path) ? File.Exists(path) : configBuilder.GetFileProvider().GetFileInfo(path).Exists;
+	/// <summary>
+	///     Finds the file on disk, matching its name exactly first and then ignoring case, and returns its path with the real casing,
+	///     or null when no file matches. Lists the folder even where names ignore case (Windows), so the result is the same on every OS.
+	/// </summary>
+	private static string? ResolvePath(this IConfigurationBuilder configBuilder, string path)
+	{
+		string folder = Path.GetDirectoryName(path) ?? "";
+		string name = Path.GetFileName(path);
+
+		// File.Exists would check the working directory, but AddJsonFile loads relative paths from the builder's base path.
+		IEnumerable<string> names = Path.IsPathRooted(path)
+			? Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Select(f => Path.GetFileName(f) ?? "") : Enumerable.Empty<string>()
+			: configBuilder.GetFileProvider().GetDirectoryContents(folder).Where(f => !f.IsDirectory).Select(f => f.Name);
+
+		string? match = null;
+		foreach (string candidate in names)
+		{
+			if (string.Equals(candidate, name, StringComparison.Ordinal)) return Path.Combine(folder, candidate);
+
+			if (string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase) &&
+				(match == null || string.CompareOrdinal(candidate, match) < 0))
+				match = candidate;
+		}
+
+		return match == null ? null : Path.Combine(folder, match);
+	}
 }
