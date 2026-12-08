@@ -109,7 +109,7 @@ public static class ConfigurationBuilderExtensions
 		bool reloadOnChange = false,
 		bool addEnvironmentVariables = true)
 	{
-		// Before appsettings.json is added, so finding the host's environment doesn't parse that file an extra time.
+		// Before appsettings.json is added, so an "environment" key inside it is not taken as the host's environment.
 		environment = configBuilder.ResolveEnvironment(environment);
 
 		// Not found keeps the exact name, so AddJsonFile still throws FileNotFoundException for the required file.
@@ -315,22 +315,9 @@ public static class ConfigurationBuilderExtensions
 		return environment;
 	}
 
-	private static string? ReadHostEnvironment(this IConfigurationBuilder configBuilder)
-	{
-		if (configBuilder is IConfiguration configuration) return configuration[HostDefaults.EnvironmentKey];
-		if (configBuilder.Sources.Count == 0) return null;
-
-		// A plain ConfigurationBuilder can't be read, so build what it has so far just to see the key.
-		IConfigurationRoot snapshot = configBuilder.Build();
-		try
-		{
-			return snapshot[HostDefaults.EnvironmentKey];
-		}
-		finally
-		{
-			(snapshot as IDisposable)?.Dispose();
-		}
-	}
+	// Only a ConfigurationManager can be read; building a plain ConfigurationBuilder here would load its sources twice.
+	private static string? ReadHostEnvironment(this IConfigurationBuilder configBuilder) =>
+		(configBuilder as IConfiguration)?[HostDefaults.EnvironmentKey];
 
 	private static string? Join(params string?[] parts)
 	{

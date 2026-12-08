@@ -14,14 +14,14 @@ public sealed class ResolutionFixesTests : SettingsTestBase
 		new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["environment"] = environment });
 
 	[Fact]
-	public void PlainBuilderHostEnvironmentOverridesBaseSettings()
+	public void PlainBuilderEnvironmentKeyIsIgnored()
 	{
 		WriteSetting("appsettings.json", "base");
 		WriteSetting("appsettings.FromHost.json", "host");
 
 		IConfiguration config = BuilderWithHostEnvironment("FromHost").AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false).Build();
 
-		Assert.Equal("host", config["Key"]);
+		Assert.Equal("base", config["Key"]);
 	}
 
 	[Theory]
@@ -71,18 +71,6 @@ public sealed class ResolutionFixesTests : SettingsTestBase
 		builder.AddEnvironmentSettings(Dir);
 
 		Assert.Empty(LoadedJsonFiles(builder));
-	}
-
-	[Fact]
-	public void PlainBuilderHostEnvironmentIsReadAfterEarlierJsonSources()
-	{
-		WriteJson("host.json", "{ \"environment\": \"FromHost\" }");
-		WriteSetting("appsettings.FromHost.json", "host");
-		IConfigurationBuilder builder = new ConfigurationBuilder().AddJsonFile(System.IO.Path.Combine(Dir, "host.json"));
-
-		IConfiguration config = builder.AddEnvironmentSettings(Dir).Build();
-
-		Assert.Equal("host", config["Key"]);
 	}
 
 	[Theory]
@@ -447,16 +435,20 @@ public sealed class ResolutionFixesTests : SettingsTestBase
 #endif
 	}
 
+#if NET
 	[Fact]
 	public void HostEnvironmentAddedBeforeIsStillUsedByAddApplicationSettings()
 	{
 		WriteSetting("appsettings.json", "base");
 		WriteSetting("appsettings.Staging.json", "staging");
+		var manager = new ConfigurationManager();
+		manager.AddInMemoryCollection(new Dictionary<string, string?> { ["environment"] = "Staging" });
 
-		IConfiguration config = BuilderWithHostEnvironment("Staging").AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false).Build();
+		manager.AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false);
 
-		Assert.Equal("staging", config["Key"]);
+		Assert.Equal("staging", manager["Key"]);
 	}
+#endif
 
 	[Fact]
 	public void MissingSettingsFolderIsSkipped()

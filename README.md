@@ -225,7 +225,7 @@ You can **pass them in code** (see the next section), or **leave them out** and 
 
 | Value | Where it looks (first one found wins) |
 |---|---|
-| **Environment** | 1. `ASPNETCORE_ENVIRONMENT` environment variable<br>2. `DOTNET_ENVIRONMENT` environment variable<br>3. an `environment` setting already added to the builder, such as the host's environment (`dotnet run -- --environment Staging`). This works on a host and on a plain `new ConfigurationBuilder()`. |
+| **Environment** | 1. `ASPNETCORE_ENVIRONMENT` environment variable<br>2. `DOTNET_ENVIRONMENT` environment variable<br>3. an `environment` setting already added to the builder, such as the host's environment (`dotnet run -- --environment Staging`). This only works on a host (`builder.Configuration`); with a plain `new ConfigurationBuilder()`, pass the environment or set one of the variables. |
 | **Account** | the `Account` environment variable |
 | **Region** | the `Region` environment variable |
 
