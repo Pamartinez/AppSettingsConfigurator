@@ -177,7 +177,7 @@ Replace the `{…}` parts with real values. For environment `Production`, accoun
 - A file only needs the settings that are **different**. Everything else comes from the files loaded before it.
 - Name files in rows 2-9 with the `appsettings.` prefix, as in the table. The short name without it (`Production.json`) also works, for older projects, but if both exist only the `appsettings.` one is loaded. Pick one style; don't keep both.
 - Need a file with a different name, like `Production.us-east-1.json`? Add it as an extra file (row 10). Extra files are loaded by exactly the name you give, with no `appsettings.` added. See [Section 7](#7-code-examples-for-different-kinds-of-apps).
-- Upper and lower case don't matter for the files in rows 2-10: environment `Development` also finds `appsettings.development.json`, on Linux too. If two files differ only by case (possible on Linux), the one that matches exactly wins. `appsettings.json` itself must be spelled exactly.
+- Upper and lower case don't matter for any of the files in rows 1-10: environment `Development` also finds `appsettings.development.json`, and `AppSettings.json` works as the base file, on Linux too. If two files differ only by case (possible on Linux), the one that matches exactly wins.
 - To see which files were really loaded, call `GetLoadedSettingsFiles()` (see [Section 9](#9-something-isnt-working)).
 
 ---
@@ -339,7 +339,7 @@ foreach (string file in builder.Configuration.GetLoadedSettingsFiles())
 | My `Production.json` values are **ignored** | An `appsettings.Production.json` also exists, and it wins | Keep only one of the two files. |
 | My `appsettings.Production.json` values are **ignored** | The environment isn't set, or is spelled differently | Print `builder.Environment.EnvironmentName` and make sure it matches the file name exactly. |
 | The **wrong** environment's file is loaded | A stray `ENVIRONMENT` environment variable | Pass `builder.Environment`, as in [Step 5](#step-5-add-one-line-of-code). |
-| Works on Windows, **not on Linux or Docker** | `appsettings.json` is spelled differently (only that file must match case exactly), or the files aren't copied into the image | Check the list from `GetLoadedSettingsFiles()`, and make sure the name is exactly `appsettings.json`. |
+| Works on Windows, **not on Linux or Docker** | The `Settings` files aren't copied into the image, or the `Settings` folder name differs in case (folder names still must match exactly) | Check the list from `GetLoadedSettingsFiles()`, and that the folder in the image is named exactly as `BasePath`. |
 | **`--Key=value` command-line args don't work** | Environment variables were added twice | Set `o.AddEnvironmentVariables = false` when you have a host. |
 | A file I **created while the app was running** isn't picked up | `ReloadOnChange` is off, or the new file's name doesn't match the watched name | Turn on `ReloadOnChange`, and name the new file exactly `appsettings.{name}.json`, with the same case as the environment, account or region. Otherwise, restart the app. |
 | `../shared.json` in my extra files is **ignored** | Relative paths can't leave the settings folder | Use the full path, for example `C:\config\shared.json`. |

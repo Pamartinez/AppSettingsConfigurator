@@ -341,7 +341,13 @@ public sealed class ResolutionFixesTests : SettingsTestBase
 			return _inner.GetDirectoryContents(subpath);
 		}
 
-		public IFileInfo GetFileInfo(string subpath) => _inner.GetFileInfo(subpath);
+		public int FileReads { get; private set; }
+
+		public IFileInfo GetFileInfo(string subpath)
+		{
+			FileReads++;
+			return _inner.GetFileInfo(subpath);
+		}
 
 		public IChangeToken Watch(string filter) => _inner.Watch(filter);
 	}
@@ -360,6 +366,96 @@ public sealed class ResolutionFixesTests : SettingsTestBase
 		builder.AddOverrideSettings(new[] { "a.json", "b.json", "c.json" });
 		Assert.Equal(2, provider.Listings);
 		Assert.Equal("found", builder.Build()["Key"]);
+	}
+
+	[Theory]
+	[InlineData("AppSettings.json")]
+	[InlineData("APPSETTINGS.JSON")]
+	public void BaseFileIsFoundIgnoringCaseAndLoadedByItsRealName(string fileName)
+	{
+		WriteSetting(fileName, "base");
+
+		IConfigurationBuilder builder = new ConfigurationBuilder().AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false);
+
+		Assert.Equal(new[] { fileName }, LoadedJsonFiles(builder));
+		Assert.Equal("base", builder.Build()["Key"]);
+	}
+
+	[Fact]
+	public void BaseFileWithRelativeBasePathIsFoundIgnoringCase()
+	{
+		WriteSetting("AppSettings.json", "base", System.IO.Path.Combine(Dir, "Settings"));
+
+		IConfiguration config = new ConfigurationBuilder().SetBasePath(Dir).AddApplicationSettings(addEnvironmentVariables: false).Build();
+
+		Assert.Equal("base", config["Key"]);
+	}
+
+	[Fact]
+	public void BaseFileExactCaseIsPreferredWhenSeveralCaseVariantsExist()
+	{
+		WriteSetting("AppSettings.json", "other");
+		WriteSetting("appsettings.json", "exact");
+		// Only a case-sensitive file system (Linux) can hold both names.
+		if (System.IO.Directory.GetFiles(Dir).Length < 2) return;
+
+		IConfiguration config = new ConfigurationBuilder().AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false).Build();
+
+		Assert.Equal("exact", config["Key"]);
+	}
+
+	[Fact]
+	public void MissingBaseFileStillThrowsFileNotFound()
+	{
+		WriteSetting("appsettings.jsonx", "nope");
+
+		var ex = Assert.Throws<System.IO.FileNotFoundException>(
+			() => new ConfigurationBuilder().AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false).Build());
+		Assert.Contains("appsettings.json", ex.Message);
+	}
+
+	[Fact]
+	public void BaseFileIsNotReadWhileFindingHostEnvironment()
+	{
+		WriteSetting("appsettings.json", "base", System.IO.Path.Combine(Dir, "Settings"));
+		var provider = new CountingFileProvider(Dir);
+		IConfigurationBuilder builder = new ConfigurationBuilder()
+			.SetFileProvider(provider)
+			.AddInMemoryCollection(new Dictionary<string, string?> { ["Other"] = "x" });
+
+		builder.AddApplicationSettings(addEnvironmentVariables: false);
+
+		Assert.Equal(0, provider.FileReads);
+		Assert.Equal("base", builder.Build()["Key"]);
+	}
+
+	[Fact]
+	public void EnvironmentKeyInsideBaseFileDoesNotPickTheEnvironment()
+	{
+		WriteJson("appsettings.json", "{ \"Key\": \"base\", \"environment\": \"Staging\" }");
+		WriteSetting("appsettings.Staging.json", "staging");
+
+		IConfigurationBuilder builder = new ConfigurationBuilder()
+			.AddInMemoryCollection(new Dictionary<string, string?> { ["Other"] = "x" })
+			.AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false);
+
+		Assert.Equal("base", builder.Build()["Key"]);
+#if NET
+		var manager = new ConfigurationManager();
+		manager.AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false);
+		Assert.Equal("base", manager["Key"]);
+#endif
+	}
+
+	[Fact]
+	public void HostEnvironmentAddedBeforeIsStillUsedByAddApplicationSettings()
+	{
+		WriteSetting("appsettings.json", "base");
+		WriteSetting("appsettings.Staging.json", "staging");
+
+		IConfiguration config = BuilderWithHostEnvironment("Staging").AddApplicationSettings(basePath: Dir, addEnvironmentVariables: false).Build();
+
+		Assert.Equal("staging", config["Key"]);
 	}
 
 	[Fact]

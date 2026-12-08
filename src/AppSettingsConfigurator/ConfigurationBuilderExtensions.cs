@@ -94,7 +94,7 @@ public static class ConfigurationBuilderExtensions
 	/// <returns>The <see cref="IConfigurationBuilder"/> for method chaining.</returns>
 	/// <remarks>
 	///     This method loads configuration in the following order:
-	///     1. appsettings.json (required)
+	///     1. appsettings.json (required; matched ignoring case, exact case preferred)
 	///     2. Environmental application settings (see <see cref="AddEnvironmentSettings"/>)
 	///     3. Override files specified in <paramref name="overrideFilePaths"/>
 	///     4. Environment variables (when <paramref name="addEnvironmentVariables"/> is true)
@@ -109,9 +109,14 @@ public static class ConfigurationBuilderExtensions
 		bool reloadOnChange = false,
 		bool addEnvironmentVariables = true)
 	{
-		configBuilder.AddJsonFile(Path.Combine(basePath, "appsettings.json"), false, reloadOnChange);
+		// Before appsettings.json is added, so finding the host's environment doesn't parse that file an extra time.
+		environment = configBuilder.ResolveEnvironment(environment);
 
-		configBuilder.AddEnvironmentalApplicationSettings(basePath, account, region, environment, reloadOnChange);
+		// Not found keeps the exact name, so AddJsonFile still throws FileNotFoundException for the required file.
+		string baseFile = Path.Combine(basePath, "appsettings.json");
+		configBuilder.AddJsonFile(configBuilder.ResolvePath(baseFile, new FolderListings()) ?? baseFile, false, reloadOnChange);
+
+		configBuilder.AddEnvironmentalApplicationSettings(basePath, account, region, environment, reloadOnChange, environmentResolved: true);
 		configBuilder.AddOverrideSettings(overrideFilePaths, basePath, reloadOnChange);
 
 		if (addEnvironmentVariables) configBuilder.AddEnvironmentVariables();
@@ -193,16 +198,14 @@ public static class ConfigurationBuilderExtensions
 		string? account = null,
 		string? region = null,
 		string? environment = null,
-		bool reloadOnChange = false)
+		bool reloadOnChange = false,
+		bool environmentResolved = false)
 	{
 		if (string.IsNullOrWhiteSpace(account)) account = Environment.GetEnvironmentVariable("Account");
 
 		if (string.IsNullOrWhiteSpace(region)) region = Environment.GetEnvironmentVariable("Region");
 
-		if (string.IsNullOrWhiteSpace(environment)) environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
-
-		// Env vars first: a plain ENVIRONMENT variable also lands on this key and would beat the host's real environment.
-		if (string.IsNullOrWhiteSpace(environment)) environment = configBuilder.ReadHostEnvironment();
+		if (!environmentResolved) environment = configBuilder.ResolveEnvironment(environment);
 
 		string?[] hierarchy =
 		{
@@ -300,6 +303,16 @@ public static class ConfigurationBuilderExtensions
 
 		// Watch the first name even though it doesn't exist yet, so creating it later loads it.
 		if (reloadOnChange) configBuilder.AddJsonFile(Path.Combine(basePath, fileNames[0]), true, true);
+	}
+
+	private static string? ResolveEnvironment(this IConfigurationBuilder configBuilder, string? environment)
+	{
+		if (string.IsNullOrWhiteSpace(environment)) environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+
+		// Env vars first: a plain ENVIRONMENT variable also lands on this key and would beat the host's real environment.
+		if (string.IsNullOrWhiteSpace(environment)) environment = configBuilder.ReadHostEnvironment();
+
+		return environment;
 	}
 
 	private static string? ReadHostEnvironment(this IConfigurationBuilder configBuilder)
